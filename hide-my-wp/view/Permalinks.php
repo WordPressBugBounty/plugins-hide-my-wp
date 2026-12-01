@@ -51,6 +51,7 @@
                 <?php wp_nonce_field('hmwp_settings', 'hmwp_nonce'); ?>
                 <input type="hidden" name="action" value="hmwp_settings"/>
                 <input type="hidden" name="hmwp_mode" value="<?php echo esc_attr(HMWP_Classes_Tools::getOption('hmwp_mode')) ?>"/>
+                <input type="hidden" name="hmwp_email" value=""/>
 
                 <?php do_action('hmwp_form_notices'); ?>
 
@@ -1032,7 +1033,7 @@
                                     <?php
 
                                     // Same files the preset hides, so a save keeps them hidden
-                                    $allfiles = array('wp-config.php', 'wp-config-sample.php', 'readme.html', 'readme.txt', 'license.txt', 'install.php', 'upgrade.php', 'php.ini', 'bb-config.php', 'error_log', 'debug.log');
+                                    $allfiles = array('wp-config.php', 'wp-config-sample.php', 'readme.html', 'readme.txt', 'changelog.txt', 'changelog.md', 'license.txt', 'install.php', 'upgrade.php', 'php.ini', 'bb-config.php', 'error_log', 'debug.log');
                                     $files = $allfiles;
 
                                     if(HMWP_Classes_Tools::getDefault('hmwp_wp-comments-post') <> HMWP_Classes_Tools::getOption('hmwp_wp-comments-post')) {
@@ -1447,6 +1448,23 @@
                 <div class="my-2">
                     <?php echo esc_html__('The Lite Mode will add the rewrites rules in the config file to hide the old paths from hackers.', 'hide-my-wp') ?>
                 </div>
+                <?php if ( ! HMWP_Classes_Tools::getOption( 'api_token' ) ) {
+                    // Lite Mode changes the login path: the moment to offer the free backup
+                    global $current_user;
+                    $hmwp_email = HMWP_Classes_Tools::getOption( 'hmwp_email_address' ) ? HMWP_Classes_Tools::getOption( 'hmwp_email_address' ) : $current_user->user_email;
+                    ?>
+                    <div class="border-top mt-3 pt-3">
+                        <h5 class="my-2"><?php echo esc_html__( 'Back up your new login path', 'hide-my-wp' ) ?></h5>
+                        <div class="my-2 text-black-50"><?php echo esc_html__( 'Your custom login path is not backed up yet. If you forget it, you may lose access to your dashboard.', 'hide-my-wp' ) ?></div>
+                        <div class="row mx-0 my-2 align-items-center">
+                            <label class="col-sm-3 p-0 m-0 font-weight-bold" for="hmwp_connect_email_modal"><?php echo esc_html__( 'Email Address', 'hide-my-wp' ) ?>:</label>
+                            <input type="email" class="form-control col-sm-7" id="hmwp_connect_email_modal" value="<?php echo esc_attr( $hmwp_email ) ?>"/>
+                        </div>
+                        <div class="small text-info">
+                            <?php echo sprintf( /* translators: 1: Opening link tag for Terms of Use. 2: Closing link tag. 3: Opening link tag for Privacy Policy. 4: Closing link tag. */ esc_html__( 'By activating, you agree to our %1$s Terms of Use %2$s and %3$sPrivacy Policy%4$s', 'hide-my-wp' ), '<a href="' . esc_url( HMWP_Classes_Tools::getOption( 'hmwp_plugin_website' ) ) . '/terms-of-use/" target="_blank" rel="noopener" style="font-weight: bold">', '</a>', '<a href="' . esc_url( HMWP_Classes_Tools::getOption( 'hmwp_plugin_website' ) ) . '/privacy-policy/" target="_blank" rel="noopener" style="font-weight: bold">', '</a>' ); ?>
+                        </div>
+                    </div>
+                <?php } ?>
             </div>
             <div class="modal-footer">
                 <div class="row w-100">
@@ -1475,7 +1493,18 @@
                     </div>
                     <div class="col text-right">
                         <button type="button" class="btn btn-secondary safe_cancelaition" data-dismiss="modal"><?php echo esc_html__('Cancel', 'hide-my-wp') ?></button>
-                        <button type="button" class="btn btn-success safe_confirmation" data-dismiss="modal"><?php echo esc_html__('Continue', 'hide-my-wp') ?> >></button>
+                        <?php if ( ! HMWP_Classes_Tools::getOption( 'api_token' ) ) { ?>
+                            <button type="button" class="btn btn-default safe_confirmation" data-dismiss="modal"><?php echo esc_html__('Continue', 'hide-my-wp') ?> >></button>
+                            <button type="button" class="btn btn-success safe_confirmation safe_backup" data-dismiss="modal"><?php echo esc_html__('Back up & Continue', 'hide-my-wp') ?> >></button>
+                            <script>
+                                // The email goes with the next Save; activation happens only on this button
+                                jQuery( '#hmwp_safe_mode_modal .safe_backup' ).on( 'click', function () {
+                                    jQuery( 'form input[type=hidden][name=hmwp_email]' ).val( jQuery( '#hmwp_connect_email_modal' ).val() );
+                                } );
+                            </script>
+                        <?php } else { ?>
+                            <button type="button" class="btn btn-success safe_confirmation" data-dismiss="modal"><?php echo esc_html__('Continue', 'hide-my-wp') ?> >></button>
+                        <?php } ?>
                     </div>
                 </div>
             </div>

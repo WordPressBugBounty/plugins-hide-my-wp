@@ -40,12 +40,15 @@ class HMWP_Controllers_Overview extends HMWP_Classes_FrontController {
 		HMWP_Classes_ObjController::getClass( 'HMWP_Classes_DisplayController' )->loadMedia( 'alert' );
 		HMWP_Classes_ObjController::getClass( 'HMWP_Classes_DisplayController' )->loadMedia( 'settings' );
 
-		//Show connection for activation
-		if ( ! HMWP_Classes_Tools::getOption( 'hmwp_token' ) ) {
+		// Activation is a banner now; the full page opens only when asked
+		HMWP_Classes_ObjController::getClass( 'HMWP_Controllers_Connect' );
+		HMWP_Controllers_Connect::ensureLocalToken();
+		if ( HMWP_Controllers_Connect::showActivation() ) {
 			$this->show( 'Connect' );
 
 			return;
 		}
+		HMWP_Controllers_Connect::activationBanner();
 
 		wp_enqueue_script( 'postbox' );
 		wp_enqueue_script( 'common' );

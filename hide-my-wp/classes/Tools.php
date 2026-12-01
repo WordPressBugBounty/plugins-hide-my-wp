@@ -118,6 +118,7 @@ class HMWP_Classes_Tools {
 			//--
 			'api_token'                      => false,
 			'hmwp_token'                     => false,
+			'hmwp_connect_banner'            => 0,
 			//--
 			'hmwp_valid'                     => 1,
 			'hmwp_expires'                   => 0,
@@ -420,6 +421,8 @@ class HMWP_Classes_Tools {
 				'wp-config-sample.php',
 				'readme.html',
 				'readme.txt',
+				'changelog.txt',
+				'changelog.md',
 				'install.php',
 				'license.txt',
 				'php.ini',
@@ -753,6 +756,15 @@ class HMWP_Classes_Tools {
 			// Websites that never saved the firewall level keep 8G, the 2026 Ghost Firewall default is for new installs
 			if ( $keep_8g ) {
 				self::$options['hmwp_sqlinjection_level'] = 4;
+			}
+
+			// Plugin changelog files give away versions like readme.txt does: hide them wherever readme.txt is hidden
+			if ( isset( self::$options['hmwp_hide_commonfiles_files'] ) && is_array( self::$options['hmwp_hide_commonfiles_files'] ) && in_array( 'readme.txt', self::$options['hmwp_hide_commonfiles_files'], true ) ) {
+				foreach ( array( 'changelog.txt', 'changelog.md' ) as $file ) {
+					if ( ! in_array( $file, self::$options['hmwp_hide_commonfiles_files'], true ) ) {
+						self::$options['hmwp_hide_commonfiles_files'][] = $file;
+					}
+				}
 			}
 
 			// Download the Geo Country database

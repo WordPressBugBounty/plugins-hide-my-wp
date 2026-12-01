@@ -195,7 +195,8 @@ class HMWP_Models_EventsLog extends HMWP_Models_Firewall_Threats {
 		if ( $user_id > 0 ) {
 
 			if ( function_exists( 'get_current_user_id' ) ){
-				$current_user = wp_get_current_user();
+				// The user the event is about, not the current one (at login nobody is signed in yet)
+				$current_user = ( function_exists( 'get_userdata' ) && ( $event_user = get_userdata( $user_id ) ) ) ? $event_user : wp_get_current_user();
 
 				if ( ! empty( $current_user->user_login ) ) {
 					$posts['username'] = $current_user->user_login;

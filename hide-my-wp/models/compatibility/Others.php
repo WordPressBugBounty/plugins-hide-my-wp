@@ -14,12 +14,16 @@ class HMWP_Models_Compatibility_Others extends HMWP_Models_Compatibility_Abstrac
 	public function __construct() {
 		parent::__construct();
 
-		//Compatibility with iThemes security plugin
+		//Compatibility with WPS Hide Login: it owns the login path, read the same way it does
 		if ( HMWP_Classes_Tools::isPluginActive( 'wps-hide-login/wps-hide-login.php' ) ) {
-			if ( $whl_page = get_option( 'whl_page' ) ) {
-				defined( 'HMWP_DEFAULT_LOGIN' ) || define( 'HMWP_DEFAULT_LOGIN', $whl_page );
-				HMWP_Classes_Tools::$options['hmwp_login_url'] = HMWP_Classes_Tools::$default['hmwp_login_url'];
+			$whl_page = get_option( 'whl_page' );
+			if ( ! $whl_page && is_multisite() ) {
+				$whl_page = get_site_option( 'whl_page' );
 			}
+
+			// Nothing saved yet (fresh activation): WPS Hide Login uses 'login'
+			defined( 'HMWP_DEFAULT_LOGIN' ) || define( 'HMWP_DEFAULT_LOGIN', $whl_page ? $whl_page : 'login' );
+			HMWP_Classes_Tools::$options['hmwp_login_url'] = HMWP_Classes_Tools::$default['hmwp_login_url'];
 		}
 
 		//Add Compatibility with PPress plugin

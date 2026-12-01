@@ -184,12 +184,15 @@ class HMWP_Controllers_Settings extends HMWP_Classes_FrontController {
 
         wp_enqueue_script( 'clipboard' );
 
-		// Show connect for activation
-		if ( ! HMWP_Classes_Tools::getOption( 'hmwp_token' ) ) {
+		// Activation is a banner now; the full page opens only when asked
+		HMWP_Classes_ObjController::getClass( 'HMWP_Controllers_Connect' );
+		HMWP_Controllers_Connect::ensureLocalToken();
+		if ( HMWP_Controllers_Connect::showActivation() ) {
 			$this->show( 'Connect' );
 
 			return;
 		}
+		HMWP_Controllers_Connect::activationBanner();
 
 		if ( HMWP_Classes_Tools::getOption( 'error' ) ) {
 			HMWP_Classes_Error::setNotification( esc_html__( 'There is a configuration error in the plugin. Please Save the settings again and follow the instruction.', 'hide-my-wp' ) );
@@ -494,6 +497,10 @@ class HMWP_Controllers_Settings extends HMWP_Classes_FrontController {
 		switch ( HMWP_Classes_Tools::getValue( 'action' ) ) {
 			case 'hmwp_settings':
 
+				// Mode and login path before this save, for the backup notice below
+				$old_mode  = HMWP_Classes_Tools::getOption( 'hmwp_mode' );
+				$old_login = HMWP_Classes_Tools::getOption( 'hmwp_login_url' );
+
 				//Save the settings
 				if ( isset( $_SERVER['REQUEST_METHOD'] ) && $_SERVER['REQUEST_METHOD'] === 'POST' ) {
 
@@ -527,6 +534,20 @@ class HMWP_Controllers_Settings extends HMWP_Classes_FrontController {
                     HMWP_Classes_Tools::saveOptions( 'hmwp_uniquelogin_title', HMWP_Classes_Tools::getValue( 'hmwp_uniquelogin_title' ) );
 
                 }
+
+				// Lite Mode step: activate with the email from the Lite Mode window (before the redirect below), so the new login path is backed up
+				if ( ! HMWP_Classes_Tools::getOption( 'api_token' ) ) {
+					HMWP_Classes_ObjController::getClass( 'HMWP_Controllers_Connect' );
+					$email = sanitize_email( HMWP_Classes_Tools::getValue( 'hmwp_email', '' ) );
+
+					if ( $email <> '' ) {
+						HMWP_Controllers_Connect::checkAccountApi( $email );
+					} elseif ( HMWP_Classes_Tools::getOption( 'hmwp_mode' ) <> 'default' && HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) <> HMWP_Classes_Tools::getDefault( 'hmwp_login_url' )
+					           && ( $old_mode <> HMWP_Classes_Tools::getOption( 'hmwp_mode' ) || $old_login <> HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) ) ) {
+						// Shown on the next page, after the save redirect
+						set_transient( 'hmwp_backup_notice_' . get_current_user_id(), 1, 300 );
+					}
+				}
 
 				//load the after saving settings process
 				if ( $this->model->applyPermalinksChanged() ) {

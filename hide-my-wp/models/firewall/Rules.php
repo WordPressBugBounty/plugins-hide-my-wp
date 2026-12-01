@@ -249,8 +249,10 @@ class HMWP_Models_Firewall_Rules {
 		$skip = array_flip( array_filter( (array) $this->getWhitelistRules(), 'is_string' ) );
 
 		// Every query and form field is read, then the body that PHP left unparsed // 11.2026
-		if ( ( $hit = $this->walkFields( wp_unslash( (array) $_GET ), '', $skip ) ) || //phpcs:ignore
-		     ( $hit = $this->walkFields( wp_unslash( (array) $_POST ), '', $skip ) ) || //phpcs:ignore
+		// Before WordPress adds its slashes the fields are read as sent, so a backslash path is kept // 11.2026
+		$slashed = did_action( 'sanitize_comment_cookies' );
+		if ( ( $hit = $this->walkFields( $slashed ? wp_unslash( (array) $_GET ) : (array) $_GET, '', $skip ) ) || //phpcs:ignore
+		     ( $hit = $this->walkFields( $slashed ? wp_unslash( (array) $_POST ) : (array) $_POST, '', $skip ) ) || //phpcs:ignore
 		     ( $hit = $this->detectBodyGhost( $skip ) ) ) {
 			return $hit;
 		}
@@ -279,6 +281,37 @@ class HMWP_Models_Firewall_Rules {
 			foreach ( $cookies as $cookie ) {
 				if ( isset( $cookie[10] ) && $this->matchGhost( $this->getGhostRegex( 'object' ), $cookie ) ) {
 					return array( 'code' => 'FW_GHOST_OBJECT_INJECTION', 'area' => 'request', 'pattern' => 'serialized object' );
+				}
+
+				// The same object sent base64 encoded // 11.2026
+				if ( isset( $cookie[23] ) && ! isset( $cookie[8192] ) && $this->matchGhost( $this->getGhostRegex( 'base64' ), $cookie ) ) {
+					$plain = base64_decode( strtr( $cookie, '-_', '+/' ) ); //phpcs:ignore
+					if ( $plain && $this->matchGhost( $this->getGhostRegex( 'object' ), $plain ) ) {
+						return array( 'code' => 'FW_GHOST_OBJECT_INJECTION', 'area' => 'request', 'pattern' => 'base64 object' );
+					}
+				}
+			}
+		}
+
+		// A cookie never climbs folders: template and language paths sent in cookies // 11.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_LFI'] ) && ! empty( $_COOKIE ) ) {
+			$climb = false;
+			array_walk_recursive( $_COOKIE, function ( $cookie ) use ( &$climb ) { //phpcs:ignore
+				$cookie = rawurldecode( (string) $cookie );
+				if ( ! $climb && strpos( $cookie, '..' ) !== false && preg_match( '/\.\.[\/\\\\]\.\.[\/\\\\]/', $cookie ) ) {
+					$climb = true;
+				}
+			} );
+			if ( $climb ) {
+				return array( 'code' => 'FW_GHOST_FIELD_LFI', 'area' => 'request', 'pattern' => 'cookie traversal' );
+			}
+		}
+
+		// The IP headers only carry addresses, never code or SQL // 11.2026
+		if ( ! isset( $skip['FW_GHOST_IP_HEADER'] ) ) {
+			foreach ( array( 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CLIENT_IP', 'HTTP_X_CLIENT_IP', 'HTTP_TRUE_CLIENT_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_CLUSTER_CLIENT_IP', 'HTTP_FORWARDED_FOR', 'HTTP_X_ORIGINATING_IP' ) as $header ) {
+				if ( ! empty( $_SERVER[ $header ] ) && preg_match( $this->getGhostRegex( 'ip_header' ), (string) $_SERVER[ $header ] ) ) { //phpcs:ignore
+					return array( 'code' => 'FW_GHOST_IP_HEADER', 'area' => 'header', 'pattern' => strtolower( substr( $header, 5 ) ) );
 				}
 			}
 		}
@@ -311,6 +344,12 @@ class HMWP_Models_Firewall_Rules {
 			'file'      => '/^[\s"\']*+(?:' . $file . '|\S{0,200}[\/\\\\]wp-config\.php\S{0,20}\s*+$)/i', // 11.2026
 			'file_body' => '/(?:^|["\'=>])\s*+' . $file . '/i', // 11.2026
 			'traversal' => '/(?:\.\.|%2e%2e|\.%2e|%2e\.)(?:;|%3b)?(?:\/|\\\\|%2f|%5c)/i', // 11.2026
+			'datauri'   => '/data:[a-z0-9\/.+-]{0,40}+;base64,\s*+(?:PD9waH|PD89|PD8g)/i', // 11.2026
+			'enc_climb' => '/(?:%(?:25)*+2e|\.){2}%(?:25)*+(?:2f|5c)|(?:%(?:25)*+2e(?:%(?:25)*+2e|\.)|\.%(?:25)*+2e)[\/\\\\]/i', // 11.2026
+			'upload_php' => '/\.(?:php\d?|phtml?|pht|phar|phps|shtml?)(?:$|\/)/i', // 11.2026
+			'loopback'  => '/(?:https?|ftp):\/\/(?:[^\/@\s]{0,100}@)?(?:0x7f[0-9a-fx.]{0,20}|0177(?:\.0{1,4}){0,2}\.0{0,3}1|2130706433|127\.(?:0\.)?\d{1,3}|0(?:\.0){0,3})(?=[:\/?#]|$)/i', // 11.2026
+			'script_src' => '/^<script\b[^>]*?\ssrc\s*+=|createElement\s*+\(\s*+[\'"]script[\'"]/i', // 11.2026
+			'ip_header' => '/[<>\'"();`{}$\\\\]/', // 11.2026
 			'secret'    => '/(?:etc(?:\/|%2f)(?:passwd|shadow)|wp-config\.php|win\.ini|boot\.ini|proc(?:\/|%2f)self|id_rsa|\.aws(?:\/|%2f)|\.ssh(?:\/|%2f)|\.env\b|\.htpasswd)/i', // 11.2026
 			'command'   => '/(?:^|[;&|`\n]|\$\()\s*+(?:\$\{?IFS\}?)*+(?:cat|type|more|less|head|tail|nl|tac|strings)(?:\s++|\$\{?IFS\}?|<)++(?:[a-z]:)?[\/\\\\.~]\S{0,200}?(?:etc[\/\\\\](?:passwd|shadow)|wp-config\.php|win\.ini|boot\.ini|\.env\b|id_rsa)/i', // 11.2026
 			'xml'       => '/<!ENTITY\s++(?:%\s++)?[^\s>]{1,80}\s++(?:SYSTEM|PUBLIC)\s|<[a-z0-9_-]{1,20}:include\s[^<>]{0,300}?\bhref\s*+=/i', // 11.2026
@@ -505,6 +544,11 @@ class HMWP_Models_Firewall_Rules {
 				return $hit;
 			}
 
+			// A field read before WordPress slashed it is also checked without its escapes, as before // 11.2026
+			if ( ! did_action( 'sanitize_comment_cookies' ) && strpos( $value, '\\' ) !== false && ( $hit = $this->checkValueGhost( stripslashes( $value ), $skip ) ) ) {
+				return $hit;
+			}
+
 			if ( strpos( $value, '%' ) !== false && ( $decoded = rawurldecode( $value ) ) !== $value ) {
 				return $this->checkValueGhost( $decoded, $skip );
 			}
@@ -561,8 +605,60 @@ class HMWP_Models_Firewall_Rules {
 			if ( $this->matchGhost( $this->getGhostRegex( 'command' ), $value ) ) {
 				return array( 'code' => 'FW_GHOST_FIELD_LFI', 'area' => 'request', 'pattern' => 'command' );
 			}
+
+			// PHP code as a data URL anywhere in a value, also inside JSON sent in a form field // 11.2026
+			if ( $this->matchGhost( $this->getGhostRegex( 'datauri' ), $value ) ) {
+				return array( 'code' => 'FW_GHOST_UPLOAD_PHP_SHELL', 'area' => 'request', 'pattern' => 'data url' );
+			}
+
+			// A climb that is still URL-encoded after PHP decoded it, sent encoded twice on purpose // 11.2026
+			if ( strpos( $value, '%' ) !== false && $this->matchGhost( $this->getGhostRegex( 'enc_climb' ), $value ) ) {
+				return array( 'code' => 'FW_GHOST_FIELD_LFI', 'area' => 'request', 'pattern' => 'encoded traversal' );
+			}
+
+			// A PHP file inside the uploads folder named in a value, also when its extension is encoded // 11.2026
+			if ( stripos( $value, 'uploads' ) !== false ) {
+				$plain = $value;
+				for ( $i = 0; $i < 3 && strpos( $plain, '%' ) !== false; $i ++ ) {
+					$plain = rawurldecode( $plain );
+				}
+				if ( $this->hasPieceGhost( '/' . strtr( $plain, '\\', '/' ), '/uploads/', 'upload_php', " \t\r\n\"'<>?#&" ) ) {
+					return array( 'code' => 'FW_GHOST_UPLOAD_PHP_SHELL', 'area' => 'request', 'pattern' => 'uploads path' );
+				}
+			}
 		}
 
+		// A loopback address written in decimal, hex, octal or short form // 11.2026
+		if ( ! isset( $skip['FW_GHOST_SSRF'] ) && stripos( $value, '://' ) !== false && $this->matchGhost( $this->getGhostRegex( 'loopback' ), $value ) ) {
+			return array( 'code' => 'FW_GHOST_SSRF', 'area' => 'request', 'pattern' => 'loopback' );
+		}
+
+		// A script loaded from another address, the stored XSS of the 2026 plugin campaigns // 11.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_XSS'] ) && stripos( $value, 'script' ) !== false &&
+		     ( $this->hasPieceGhost( $value, '<script', 'script_src', '>' ) || ( stripos( $value, 'createelement' ) !== false && $this->matchGhost( $this->getGhostRegex( 'script_src' ), $value ) ) ) ) {
+			return array( 'code' => 'FW_GHOST_FIELD_XSS', 'area' => 'request', 'pattern' => 'script src' );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check if a path climbs out of its folder to reach a system or secret file
+	 *
+	 * @param string $value
+	 *
+	 * @return bool
+	 */
+	protected function hasPieceGhost( $value, $start, $name, $stop ) {
+		// Each piece that starts with $start, up to a stop character, is checked on its own, in linear time // 11.2026
+		$offset = 0;
+		for ( $i = 0; $i < 50 && ( $pos = stripos( $value, $start, $offset ) ) !== false; $i ++ ) {
+			$piece = substr( $value, $pos, strcspn( $value, $stop, $pos + strlen( $start ), 300 ) + strlen( $start ) );
+			if ( $this->matchGhost( $this->getGhostRegex( $name ), $name === 'upload_php' ? substr( $piece, strlen( $start ) ) : $piece ) ) {
+				return true;
+			}
+			$offset = $pos + strlen( $start );
+		}
 		return false;
 	}
 
@@ -917,6 +1013,7 @@ class HMWP_Models_Firewall_Rules {
 	protected function getRulesGhostUserAgent() {
 		return array(
 			'FW_GHOST_UA_EXPLOIT_TOOLS' => '/(wp2shell|hellskeybot|havij|acunetix|nessus|openvas|dirbuster|gobuster|feroxbuster|wfuzz|fuzz\sfaster|nuclei|zgrab|jorgee|nmap\sscripting|\(\)\s*\{|(<|%3c)(script|iframe|svg|img))/i', // 11.2026
+			'FW_GHOST_UA_FAKE_BROWSER'  => '/(Mozlila\/|\sBulid\/)/', // 11.2026
 		);
 	}
 

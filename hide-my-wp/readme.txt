@@ -4,7 +4,7 @@ Tags: security,firewall,brute force,login,hide my wp
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 7.0.22
+Stable tag: 7.0.23
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -179,7 +179,7 @@ Only the findings on your Security Check screen and six setup parameters (server
 * **AI Copyright Protection:** crawler controls at the firewall and in `robots.txt`, including rules for `GPTBot`, `ClaudeBot`, `PerplexityBot`, `CCBot` and `Bytespider`
 * **Unlimited Security Threats Log and User Events Log entries** with country, status, and threat filters, search, and CSV export
 * **30-day cloud event retention** for audit history
-* **Instant email alerts** on brute-force lockouts
+* **Email alerts when Brute Force blocks an IP** (with the Events Log on; at most one alert every 6 hours)
 * **Country blocking (Geo-Security)** for the whole site or specific paths
 * **File extension hiding** for `.php`, `.css`, `.js`, and `.json` URLs
 * **One-click database prefix rename, file permission repair, and SALT key regeneration**
@@ -220,7 +220,7 @@ See all <a href="https://wpghost.com/features/">WP Ghost Premium features</a>.
 
 The full policy is in the plugin's `SECURITY.md` file, and bundled third-party components are listed in `sbom.json`.
 
-**Support period:** We provide **security updates for 5 years** from each version's release date. Version 7.0.22, released November 2026, is supported until November 2031.
+**Support period:** We provide **security updates for 5 years** from each version's release date. Version 7.0.23, released November 2026, is supported until November 2031.
 
 = Documentation and guides =
 
@@ -323,6 +323,15 @@ WP Ghost Premium includes crawler controls, but blocking search crawlers such as
 
 == Changelog ==
 
+= 7.0.23 (30 Nov 2026) =
+* Update - Security update: Checkout Protection verifies WooPay checkout requests
+* Update - Security update: 2026 Ghost Firewall checks backslash file paths
+* New - 2026 Ghost Firewall rules for the November attack patterns
+* Fix - WPS Hide Login keeps a working login page after activation
+* Update - Plugin changelog files are hidden like readme files
+* Fix - User Events records logins from WooCommerce, Bricks and other forms
+* Fix - Temporary accounts login message shows the right text in every language
+* Update - Free activation comes with Lite Mode to back up your login path
 = 7.0.22 (27 Nov 2026) =
 * New - Math and reCAPTCHA checks on Bricks login, lost password and sign-up forms
 * New - Math and reCAPTCHA checks on Essential Addons Login | Register forms
@@ -335,6 +344,8 @@ WP Ghost Premium includes crawler controls, but blocking search crawlers such as
 * Fix - The visitor IP is read behind Cloudflare over IPv6
 * Fix - InMotion, Bitnami, GoDaddy and Local presets write the server rules
 * Fix - A Server Type that does not match the server keeps the paths working
+* Fix - Checkout Protection also covers the WooCommerce block checkout
+* Update - Checkout Protection counts only unpaid attempts and declined cards
 = 7.0.21 (24 Nov 2026) =
 * Update - Security update: hidden paths cover every spelling of an address
 * Update - Security update: Hide Old Paths accepts real WordPress login cookies only
