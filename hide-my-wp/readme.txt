@@ -4,7 +4,7 @@ Tags: security,firewall,brute force,login,hide my wp
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 7.0.23
+Stable tag: 7.1.01
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,19 +39,16 @@ Paths Security rewrites public routes and can block requests to their old addres
 
 = 2026 Ghost Firewall =
 
-Version 7.0.15 made the 2026 Ghost Firewall the default filter on new installs. Version 7.0.21 adds checks inside the request: form fields, JSON and XML bodies, file uploads and cookies. Choose it under **WP Ghost > Firewall & Headers > Firewall Strength**.
+The 2026 Ghost Firewall is WP Ghost's own set of rules, built for the threats WordPress websites face in 2026, for maximum website protection. It checks addresses, form fields, JSON and XML bodies, file uploads and cookies, and it is the default on new installs. Choose it under **WP Ghost > Firewall & Headers > Firewall Strength**.
 
 WP Ghost uses server rules and application checks, depending on the request and configuration. Test forms and checkout after changing firewall settings.
 
 = Firewall levels =
 
-* **Minimal:** checks query strings
-* **Medium:** 6G rules for query strings and user agents
-* **7G Firewall:** 7G rules for query strings, URLs and user agents
-* **8G Firewall:** 8G rules for query strings, URLs, user agents and referrers
-* **2026 Ghost Firewall** (recommended): the 8G rules plus the request checks below
+* **2026 Ghost Firewall** (recommended): WP Ghost's own rules for maximum protection, with all the checks listed below
+* **Lighter levels:** Minimal, Medium, 7G and 8G, for websites that need fewer checks
 
-From the 7G level up, WP Ghost also blocks probes for exposed files such as `.env`, `.git` and `composer.json`, and checks visitor comment and form submissions.
+The 2026 Ghost Firewall also blocks probes for exposed files such as `.env`, `.git` and `composer.json`, and checks visitor comment and form submissions.
 
 = What the 2026 Ghost Firewall checks =
 
@@ -125,11 +122,11 @@ Only the findings on your Security Check screen and six setup parameters (server
 * **Activate** protection in one click with **3 security presets**: Minimal, Lite Mode + Firewall, or Lite Mode + Firewall + Brute Force + Logs + 2FA
 * Verify your homepage, theme assets, and API routes with **Frontend Check and Ghost Doctor** before saving path changes
 * Set **role-based login and logout redirect URLs**
-* Style your custom login URL with the **Login Page Designer** using a custom logo, background, 12 layouts, and 10 color schemes
+* Style your custom login URL with the **Login Page Designer** using a custom logo, background, and 10 color schemes
 
 = 2. Firewall and login security =
 
-* Filter requests with **5 firewall levels**: Minimal, Medium (6G), 7G, 8G and the **2026 Ghost Firewall**
+* Filter requests with the **2026 Ghost Firewall**, or choose a lighter firewall level
 * Block **Theme Detectors** crawlers that look up your theme and plugins
 * Whitelist trusted **IP addresses, paths and firewall rule codes**
 * Log in without passwords using **Passkey 2FA** (Face ID, Touch ID, Windows Hello, or hardware keys)
@@ -159,7 +156,7 @@ Only the findings on your Security Check screen and six setup parameters (server
 
 = 5. Brute force and checkout protection =
 
-* Add **Google reCAPTCHA v2, v3, Enterprise**, or **one-time tokenized Math CAPTCHA** to login and signup forms, with a built-in key tester
+* Add **Cloudflare Turnstile**, **Google reCAPTCHA v2, v3, Enterprise**, or **one-time tokenized Math CAPTCHA** to login, lost password and signup forms, with a built-in key tester
 * Protect standard logins, Elementor and page-builder login widgets, and WooCommerce login screens
 * Limit repeated **WooCommerce checkout submissions and failed payment attempts** from the same IP address
 * Set **custom attempt thresholds, lockout durations, and IP whitelists**
@@ -170,6 +167,7 @@ Only the findings on your Security Check screen and six setup parameters (server
 * Work through a single **prioritized Security Check task list** grouped into action bands like "worth fixing this week"
 * Rewrite specific CSS class names, IDs, or URLs in page output with **Text & URL Mapping**
 * Log in with one click from **Softaculous** (cPanel, Plesk, DirectAdmin, Webuzo, CentOS Web Panel) and **aaPanel WP Toolkit**
+* Set up, copy and recover settings from the command line with **WP-CLI**: `wp hmwp status`, `wp hmwp mode lite`, `wp hmwp import`, `wp hmwp recover`
 
 = WP Ghost Premium features =
 
@@ -201,10 +199,10 @@ See all <a href="https://wpghost.com/features/">WP Ghost Premium features</a>.
 1. Open **Plugins > Add New** in your WordPress admin area.
 2. Search for **"WP Ghost"**.
 3. Click **Install Now**, then click **Activate**.
-4. Open the **WP Ghost menu** in the left sidebar.
-5. Enter your email address to activate your **free access token**.
-6. Save the recovery file containing your **Safe URL** before changing login paths.
-7. Select a preset on the **Level of Security** screen and run Frontend Check or **Ghost Doctor** to confirm your paths load.
+4. Open the **WP Ghost menu** in the left sidebar. Paths stay at the WordPress defaults until you pick a preset.
+5. Save the recovery file containing your **Safe URL** before changing login paths.
+6. Select a preset on the **Level of Security** screen. When you switch to Lite Mode, add your email and click **Back up & Continue** to activate the free account and back up your custom login path.
+7. Run Frontend Check or **Ghost Doctor** to confirm your paths load.
 
 = Manual installation =
 
@@ -212,7 +210,7 @@ See all <a href="https://wpghost.com/features/">WP Ghost Premium features</a>.
 2. Log in to `/wp-admin` as an Administrator.
 3. Open **Plugins > Add New > Upload Plugin**.
 4. Choose `hide-my-wp.zip` and click **Install Now**.
-5. Click **Activate Plugin** and enter your email address to connect your free token.
+5. Click **Activate Plugin**, then open the **WP Ghost menu**.
 
 = Reporting a security vulnerability =
 
@@ -220,7 +218,7 @@ See all <a href="https://wpghost.com/features/">WP Ghost Premium features</a>.
 
 The full policy is in the plugin's `SECURITY.md` file, and bundled third-party components are listed in `sbom.json`.
 
-**Support period:** We provide **security updates for 5 years** from each version's release date. Version 7.0.23, released November 2026, is supported until November 2031.
+**Support period:** We provide **security updates for 5 years** from each version's release date. Version 7.1.01, released December 2026, is supported until December 2031.
 
 = Documentation and guides =
 
@@ -237,7 +235,7 @@ The full policy is in the plugin's `SECURITY.md` file, and bundled third-party c
 4. Core Security: Harden your system paths (wp-content, uploads, includes) against bot reconnaissance.
 5. API & AJAX Security: Secure the REST API and admin-ajax paths and set access restrictions.
 6. 2026 Ghost Firewall Engine: Request filtering settings.
-7. Brute Force Defense: Integrated Google reCAPTCHA and Math protection for authentication paths.
+7. Brute Force Defense: Integrated Cloudflare Turnstile, Google reCAPTCHA and Math protection for authentication paths.
 8. Modern Authentication: Secure logins with 2FA and Passkey (Passwordless) support.
 9. Text Mapping: Change class names and IDs in your source code in page output.
 10. URL Mapping: Rewrite internal URLs and asset paths.
@@ -323,6 +321,13 @@ WP Ghost Premium includes crawler controls, but blocking search crawlers such as
 
 == Changelog ==
 
+= 7.1.01 (8 Dec 2026) =
+* New - WP-CLI commands to set up, copy and recover WP Ghost: wp hmwp
+* New - Cloudflare Turnstile option in Brute Force protection
+* Fix - Lost password and sign-up captcha loads with login protection off
+* Fix - MainWP child sites can install uploaded plugins with hidden paths
+* Update - Optional review request on WP Ghost pages after two weeks
+
 = 7.0.23 (30 Nov 2026) =
 * Update - Security update: Checkout Protection verifies WooPay checkout requests
 * Update - Security update: 2026 Ghost Firewall checks backslash file paths
@@ -332,6 +337,11 @@ WP Ghost Premium includes crawler controls, but blocking search crawlers such as
 * Fix - User Events records logins from WooCommerce, Bricks and other forms
 * Fix - Temporary accounts login message shows the right text in every language
 * Update - Free activation comes with Lite Mode to back up your login path
+* Fix - 2FA after Bricks and other AJAX logins accepts the code
+* Update - Compatibility with ActivityPub author profiles for fediverse followers
+* Update - Compatibility with The Newsletter Plugin open and click links
+* New - Security Check shows Security Headers that don't reach visitors
+* Fix - Lost password and register links keep their redirect address
 = 7.0.22 (27 Nov 2026) =
 * New - Math and reCAPTCHA checks on Bricks login, lost password and sign-up forms
 * New - Math and reCAPTCHA checks on Essential Addons Login | Register forms

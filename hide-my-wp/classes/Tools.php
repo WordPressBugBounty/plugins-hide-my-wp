@@ -195,6 +195,7 @@ class HMWP_Classes_Tools {
 			'trusted_ip_header'              => '',
 
 			//Temporary Login
+			'hmwp_wpcli'                     => 1,
 			'hmwp_templogin'                 => 0,
 			'hmwp_templogin_role'            => 'administrator',
 			'hmwp_templogin_redirect'        => false,
@@ -263,6 +264,9 @@ class HMWP_Classes_Tools {
 			'brute_captcha_theme'            => 'light',
 			'brute_captcha_language'         => '',
 			//reCaptcha V2
+			'brute_use_turnstile'            => 0,
+			'brute_turnstile_site_key'       => '',
+			'brute_turnstile_secret_key'     => '',
 			'brute_use_captcha_v3'           => 0,
 			'brute_captcha_site_key_v3'      => '',
 			'brute_captcha_secret_key_v3'    => '',
@@ -1139,6 +1143,48 @@ class HMWP_Classes_Tools {
 		$prefixes = array_unique( array( 'wp-json', self::getOption( 'hmwp_wp-json' ) ) );
 		foreach ( $prefixes as $prefix ) {
 			if ( $prefix && preg_match( '#^' . preg_quote( home_url( $prefix, 'relative' ), '#' ) . '/(?:[a-z0-9_-]+/)*(mcp|wpmcp)(/|$)#i', $url ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check if an ActivityPub server asks for a profile, with the ActivityPub plugin active
+	 *
+	 * @return bool
+	 */
+	public static function isActivityPubRequest() {
+		if ( ! self::isPluginActive( 'activitypub/activitypub.php' ) ) {
+			return false;
+		}
+
+		$accept = isset( $_SERVER['HTTP_ACCEPT'] ) ? (string) $_SERVER['HTTP_ACCEPT'] : ''; //phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+
+		return (bool) preg_match( '#application/(activity\+json|ld\+json)#i', $accept );
+	}
+
+	/**
+	 * Check if it's a click or open link of The Newsletter Plugin, which sends them through the REST API
+	 *
+	 * @param string $url The relative URL.
+	 *
+	 * @return bool
+	 */
+	public static function isNewsletterRestRequest( $url ) {
+		if ( ! self::isPluginActive( 'newsletter/plugin.php' ) ) {
+			return false;
+		}
+
+		// No dot segments, so the link route can't open another REST route
+		if ( preg_match( '#/\.{1,2}(/|$)#', str_replace( '\\', '/', rawurldecode( rawurldecode( (string) $url ) ) ) ) ) {
+			return false;
+		}
+
+		$prefixes = array_unique( array( 'wp-json', self::getOption( 'hmwp_wp-json' ) ) );
+		foreach ( $prefixes as $prefix ) {
+			if ( $prefix && preg_match( '#^' . preg_quote( home_url( $prefix, 'relative' ), '#' ) . '/tnp/(o|l)/#i', $url ) ) {
 				return true;
 			}
 		}
