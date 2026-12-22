@@ -196,6 +196,8 @@ class HMWP_Classes_Tools {
 
 			//Temporary Login
 			'hmwp_wpcli'                     => 1,
+			'hmwp_ai_abilities'              => 0, // read-only abilities for AI assistants (WordPress 6.9+)
+			'hmwp_ai_abilities_paths'        => 0, // also share the login and admin addresses
 			'hmwp_templogin'                 => 0,
 			'hmwp_templogin_role'            => 'administrator',
 			'hmwp_templogin_redirect'        => false,
@@ -297,6 +299,7 @@ class HMWP_Classes_Tools {
 			'hmwp_disable_emojicons'         => 0,
 			'hmwp_disable_manifest'          => 1,
 			'hmwp_disable_embeds'            => 0,
+			'hmwp_disable_random'            => 0,
 			'hmwp_disable_debug'             => 1,
 			//--
 			'hmwp_disable_click'             => 0,
@@ -550,6 +553,7 @@ class HMWP_Classes_Tools {
 			'hmwp_disable_embeds'            => 1,
 			'hmwp_disable_manifest'          => 1,
 			'hmwp_disable_emojicons'         => 1,
+			'hmwp_disable_random'            => 1,
 			//--
 
 		);
@@ -760,6 +764,11 @@ class HMWP_Classes_Tools {
 			// Websites that never saved the firewall level keep 8G, the 2026 Ghost Firewall default is for new installs
 			if ( $keep_8g ) {
 				self::$options['hmwp_sqlinjection_level'] = 4;
+			}
+
+			// wp-cron.php is never hidden: drop it from saved lists (imports, older choices)
+			if ( isset( self::$options['hmwp_hide_commonfiles_files'] ) && is_array( self::$options['hmwp_hide_commonfiles_files'] ) ) {
+				self::$options['hmwp_hide_commonfiles_files'] = array_values( array_diff( self::$options['hmwp_hide_commonfiles_files'], array( 'wp-cron.php' ) ) );
 			}
 
 			// Plugin changelog files give away versions like readme.txt does: hide them wherever readme.txt is hidden
@@ -2065,15 +2074,17 @@ class HMWP_Classes_Tools {
 		global $is_nginx;
 
 		// Check if a custom-defined server type matches Nginx
-		if ( self::getRulesServerType() <> 'auto' ) {
-			if ( self::getRulesServerType() == 'nginx' ) {
-				return true;
-			}
+		$type = self::getRulesServerType();
+
+		// Local can run Nginx or Apache, so it is detected below
+		if ( $type <> 'auto' && $type <> 'local' ) {
+			// Cloud Panel runs on Nginx
+			return in_array( $type, array( 'nginx', 'cloudpanel' ) );
 		}
 
 		// Return true if the custom server type constant matches Nginx
-		if ( defined( 'HMWP_SERVER_TYPE' ) && strtolower( HMWP_SERVER_TYPE ) == 'nginx' ) {
-			return true;
+		if ( defined( 'HMWP_SERVER_TYPE' ) ) {
+			return ( strtolower( HMWP_SERVER_TYPE ) == 'nginx' );
 		}
 
 		if ( HMWP_Classes_Tools::isWpengine() ){

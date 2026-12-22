@@ -440,6 +440,11 @@ class HMWP_Controllers_Rewrite extends HMWP_Classes_FrontController {
 				$this->model->disableEmbeds();
 			}
 
+			// Show a 404 for the random post address of WordPress 7.2
+			if ( HMWP_Classes_Tools::getOption( 'hmwp_disable_random' ) ) {
+				add_action( 'template_redirect', array( $this->model, 'disableRandomPost' ), 0 );
+			}
+
 			// Disable the admin bar whe users are hidden in admin
 			// Only if the config file is working correctly
 			if ( empty( (array) HMWP_Classes_Tools::getOption( 'file_mappings' ) ) || HMWP_Classes_Tools::isLoggedInUser() ) {
@@ -449,7 +454,8 @@ class HMWP_Controllers_Rewrite extends HMWP_Classes_FrontController {
 
 				$selected_roles = (array) HMWP_Classes_Tools::getOption( 'hmwp_hide_admin_toolbar_roles' );
 
-				if ( in_array( $role, $selected_roles ) ) {
+				// Hide the toolbar only when the Hide Admin Toolbar option is on.
+				if ( HMWP_Classes_Tools::getOption( 'hmwp_hide_admin_toolbar' ) && in_array( $role, $selected_roles ) ) {
 					add_filter( 'show_admin_bar', '__return_false' ); //phpcs:ignore
 				}
 

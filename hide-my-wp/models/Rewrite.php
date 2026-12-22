@@ -1266,6 +1266,24 @@ class HMWP_Models_Rewrite {
 	}
 
 	/**
+	 * Show a 404 instead of redirecting /random or ?random to a post
+	 *
+	 * Only requests WordPress itself treats as random are changed: a page with the slug "random",
+	 * single posts and plugins that switch the core feature off keep working.
+	 *
+	 * @return void
+	 */
+	public function disableRandomPost() {
+		global $wp_the_query;
+
+		if ( function_exists( 'wp_is_random_content_query' ) && $wp_the_query instanceof WP_Query && wp_is_random_content_query( $wp_the_query ) ) {
+			$wp_the_query->set_404();
+			status_header( 404 );
+			nocache_headers();
+		}
+	}
+
+	/**
 	 * Check if a real page uses the /login slug (membership plugins like Ultimate Member)
 	 *
 	 * @param string $path Last segment of the URL path
@@ -1357,7 +1375,7 @@ class HMWP_Models_Rewrite {
 						$url = substr( $url, 0, stripos( $url, '?' ) );
 					}
 
-					$url .= '/' . HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) . $query;
+					$url = untrailingslashit( $url ) . '/' . HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) . $query;
 
 					if ( HMWP_Classes_Tools::getValue( 'nordt' ) ) {
 						$url = add_query_arg( array( 'nordt' => true ), $url );
@@ -1392,6 +1410,12 @@ class HMWP_Models_Rewrite {
 
 		if ( ! apply_filters( 'hmwp_change_site_url', true ) ) {
 			return $url;
+		}
+
+		// Another plugin (a language plugin with a folder per language) can leave a double slash after the host in the login address.
+		// The server redirects that address and the browser drops the username and password of the login form.
+		if ( in_array( $scheme, array( 'login', 'login_post' ), true ) && is_string( $url ) ) {
+			$url = preg_replace( '#^((?:https?:)?//[^/?\#]+)/{2,}#', '$1/', $url );
 		}
 
 		if ( ! isset( $scheme ) ) {
@@ -1453,7 +1477,7 @@ class HMWP_Models_Rewrite {
 						$url = substr( $url, 0, stripos( $url, '?' ) );
 					}
 
-					$url .= '/' . HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) . $query;
+					$url = untrailingslashit( $url ) . '/' . HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) . $query;
 
 					if ( HMWP_Classes_Tools::getValue( 'nordt' ) ) {
 						$url = add_query_arg( array( 'nordt' => true ), $url );
@@ -1869,7 +1893,7 @@ class HMWP_Models_Rewrite {
 
 		if ( HMWP_Classes_Tools::getOption( 'hmwp_logout_url' ) <> '' ) {
 			//add the new URL
-			$url = home_url() . '/' . add_query_arg( array( '_wpnonce' => $args['_wpnonce'] ), HMWP_Classes_Tools::getOption( 'hmwp_logout_url' ) );
+			$url = untrailingslashit( home_url() ) . '/' . add_query_arg( array( '_wpnonce' => $args['_wpnonce'] ), HMWP_Classes_Tools::getOption( 'hmwp_logout_url' ) );
 		}
 
 		return $url;
@@ -1967,6 +1991,22 @@ class HMWP_Models_Rewrite {
 	 * @throws Exception
 	 */
 	public function sanitize_redirect( $redirect, $status = '' ) {
+
+		// A redirect of the custom login page to itself, only with other slashes, loses a login POST: skip it
+		if ( is_string( $redirect ) && $redirect !== '' && isset( $_SERVER['REQUEST_URI'] ) && HMWP_Classes_Tools::getDefault( 'hmwp_login_url' ) <> HMWP_Classes_Tools::getOption( 'hmwp_login_url' ) ) {
+			$request = wp_unslash( $_SERVER['REQUEST_URI'] ); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cur     = (string) wp_parse_url( $request, PHP_URL_PATH );
+			$to      = (string) wp_parse_url( $redirect, PHP_URL_PATH );
+			$host    = wp_parse_url( $redirect, PHP_URL_HOST );
+			$same    = ( $host === null || ( isset( $_SERVER['HTTP_HOST'] ) && strtolower( (string) $host ) === strtolower( preg_replace( '#:\d+$#', '', wp_unslash( $_SERVER['HTTP_HOST'] ) ) ) ) ); //phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$login   = trim( (string) HMWP_Classes_Tools::getOption( 'hmwp_login_url' ), '/' );
+			$norm    = function ( $path ) {
+				return strtolower( trim( preg_replace( '#/{2,}#', '/', $path ), '/' ) );
+			};
+			if ( $same && $login !== '' && $cur !== $to && $norm( $cur ) === strtolower( $login ) && $norm( $to ) === $norm( $cur ) && (string) wp_parse_url( $redirect, PHP_URL_QUERY ) === (string) wp_parse_url( $request, PHP_URL_QUERY ) ) {
+				return false;
+			}
+		}
 
 		//correct wp-admin redirect
 		if ( HMWP_Classes_Tools::getDefault( 'hmwp_admin_url' ) <> HMWP_Classes_Tools::getOption( 'hmwp_admin_url' ) ) {
@@ -3859,7 +3899,20 @@ class HMWP_Models_Rewrite {
 	public function replaceText( $found ) {
 		$content = $found[0];
 		if ( $content <> '' ) {
+			// Keep the type of data scripts (JSON-LD, JSON, import maps, speculation rules) as it is
+			$keep = array();
+			if ( stripos( $content, 'type=' ) !== false && preg_match_all( '/\btype=([\'"])(?:application\/ld\+json|application\/json|importmap|speculationrules)\1/i', $content, $types ) ) {
+				foreach ( $types[0] as $index => $attr ) {
+					$keep[ "\x01" . $index . "\x02" ] = $attr;
+				}
+				$content = str_replace( array_values( $keep ), array_keys( $keep ), $content );
+			}
+
 			$content = str_ireplace( $this->_findtextmapping, $this->_replacetextmapping, $content );
+
+			if ( ! empty( $keep ) ) {
+				$content = strtr( $content, $keep );
+			}
 		}
 
 		return $content;
