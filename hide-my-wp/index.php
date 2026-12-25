@@ -6,7 +6,7 @@
   Plugin Name: WP Ghost Lite
   Plugin URI: https://wordpress.org/plugins/hide-my-wp/
   Description: Proactive WordPress Hack Prevention: Secure WP paths & login, firewall protection, brute force defense, 2FA, GEO security & bot blocking.
-  Version: 7.1.02
+  Version: 7.1.03
   Author: WP Ghost
   Company: MINBO QRE SRL
   Author URI: https://wpghost.com
@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || die( 'Cheating uh?' );
 if ( ! defined( 'HMW_VERSION' ) ) {
 
 	//Set current plugin version
-	define( 'HMWP_VERSION', '7.1.02' );
+	define( 'HMWP_VERSION', '7.1.03' );
 
 	// Oldest version offered in Rollback, raise it when a security fix ships
 	define( 'HMWP_STABLE_VERSION', '7.0.16' );
@@ -114,6 +114,11 @@ if ( ! defined( 'HMW_VERSION' ) ) {
 				// If Temp Login is activated
 				if ( HMWP_Classes_Tools::getOption( 'hmwp_templogin' ) ) {
 					HMWP_Classes_ObjController::getClass( 'HMWP_Controllers_Templogin' );
+				}
+
+				// If the password checks are activated
+				if ( HMWP_Classes_Tools::getOption( 'hmwp_password_leaked' ) || HMWP_Classes_Tools::getOption( 'hmwp_password_strong' ) ) {
+					HMWP_Classes_ObjController::getClass( 'HMWP_Controllers_Passwords' );
 				}
 
 				// If the advanced pack is not installed, load the unique login and 2FA

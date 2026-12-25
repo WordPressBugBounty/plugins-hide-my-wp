@@ -307,6 +307,31 @@ class HMWP_Models_Firewall_Rules {
 			}
 		}
 
+		// SQL, code and server files in a cookie // 12.2026
+		if ( ! empty( $_COOKIE ) ) {
+			$cookies = array();
+			array_walk_recursive( $_COOKIE, function ( $cookie ) use ( &$cookies ) { //phpcs:ignore
+				$cookies[] = rawurldecode( (string) $cookie );
+			} );
+			foreach ( $cookies as $cookie ) {
+				if ( ! isset( $skip['FW_GHOST_FIELD_LFI'] ) && isset( $cookie[5] ) && ( $this->matchGhost( $this->getGhostRegex( 'file' ), $cookie ) || $this->hasTraversalGhost( $cookie ) ) ) {
+					return array( 'code' => 'FW_GHOST_FIELD_LFI', 'area' => 'request', 'pattern' => 'cookie file' );
+				}
+				if ( $hit = $this->checkCodeGhost( $cookie, $skip ) ) {
+					return $hit;
+				}
+			}
+		}
+
+		// A browser never sends SQL, PHP or scripts as its name or as the last page // 12.2026
+		if ( ! isset( $skip['FW_GHOST_HEADER_CODE'] ) ) {
+			foreach ( array( 'HTTP_USER_AGENT' => 'user_agent', 'HTTP_REFERER' => 'referer' ) as $header => $area ) {
+				if ( ! empty( $_SERVER[ $header ] ) && $this->matchGhost( $this->getGhostRegex( 'header' ), substr( (string) $_SERVER[ $header ], 0, 4096 ) ) ) { //phpcs:ignore
+					return array( 'code' => 'FW_GHOST_HEADER_CODE', 'area' => $area, 'pattern' => 'code' );
+				}
+			}
+		}
+
 		// The IP headers only carry addresses, never code or SQL // 11.2026
 		if ( ! isset( $skip['FW_GHOST_IP_HEADER'] ) ) {
 			foreach ( array( 'HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'HTTP_CLIENT_IP', 'HTTP_X_CLIENT_IP', 'HTTP_TRUE_CLIENT_IP', 'HTTP_CF_CONNECTING_IP', 'HTTP_X_CLUSTER_CLIENT_IP', 'HTTP_FORWARDED_FOR', 'HTTP_X_ORIGINATING_IP' ) as $header ) {
@@ -349,7 +374,7 @@ class HMWP_Models_Firewall_Rules {
 			'upload_php' => '/\.(?:php\d?|phtml?|pht|phar|phps|shtml?)(?:$|\/)/i', // 11.2026
 			'loopback'  => '/(?:https?|ftp):\/\/(?:[^\/@\s]{0,100}@)?(?:0x7f[0-9a-fx.]{0,20}|0177(?:\.0{1,4}){0,2}\.0{0,3}1|2130706433|127\.(?:0\.)?\d{1,3}|0(?:\.0){0,3})(?=[:\/?#]|$)/i', // 11.2026
 			'script_src' => '/^<script\b[^>]*?\ssrc\s*+=|createElement\s*+\(\s*+[\'"]script[\'"]/i', // 11.2026
-			'ip_header' => '/[<>\'"();`{}$\\\\]/', // 11.2026
+			'ip_header' => '/[<>\'"();`{}$\\\\|&]/', // 11.2026
 			'secret'    => '/(?:etc(?:\/|%2f)(?:passwd|shadow)|wp-config\.php|win\.ini|boot\.ini|proc(?:\/|%2f)self|id_rsa|\.aws(?:\/|%2f)|\.ssh(?:\/|%2f)|\.env\b|\.htpasswd)/i', // 11.2026
 			'command'   => '/(?:^|[;&|`\n]|\$\()\s*+(?:\$\{?IFS\}?)*+(?:cat|type|more|less|head|tail|nl|tac|strings)(?:\s++|\$\{?IFS\}?|<)++(?:[a-z]:)?[\/\\\\.~]\S{0,200}?(?:etc[\/\\\\](?:passwd|shadow)|wp-config\.php|win\.ini|boot\.ini|\.env\b|id_rsa)/i', // 11.2026
 			'xml'       => '/<!ENTITY\s++(?:%\s++)?[^\s>]{1,80}\s++(?:SYSTEM|PUBLIC)\s|<[a-z0-9_-]{1,20}:include\s[^<>]{0,300}?\bhref\s*+=/i', // 11.2026
@@ -360,6 +385,18 @@ class HMWP_Models_Firewall_Rules {
 			'call_short' => '/^(system|exec|assert|eval|popen|include|require|array_map|usort|register_shutdown_function)$/i', // 11.2026
 			'role_body' => '/"(wp_capabilities|wp_user_level|default_role|users_can_register)"\s*+:|"(role|roles|user_role|new_role)"\s*+:\s*+\[?\s*+"(administrator|editor|shop_manager|super_admin)"/i', // 11.2026
 			'upload'    => '/(\.(php\d*|phtml?|pht|phar|phps|pgif|shtml?|cgi|aspx?|jspx?|hphp)$|\.(php\d*|phtml?|pht|phar)\.|^\.ht|^\.user\.ini$|^php\.ini$|^web\.config$)/i', // 11.2026
+			'sql_union' => '/\bunion (?:all |distinct )?\(?+ ?select (?:(?:null|\d{1,9}|\'[^\']{0,20}\'|@@\w{1,30}|0x[0-9a-f]{1,60}) ?(?:,|--|#|from\b|$)|[^;]{1,200}?\bfrom [`\w.]{0,40}(?:_users|_usermeta|_options|information_schema)\b)/', // 12.2026
+			'sql_wait'  => '/^\S{0,40}[ )\'"]{0,6}(?:and|or|xor|\|\||&&|[;,+*=-]) ?\(*+ ?(?:sleep|benchmark|pg_sleep) ?\( ?\d|\( ?select[^;]{0,200}?(?:sleep|benchmark) ?\( ?\d|\bif ?\([^;]{1,150}?(?:sleep|benchmark) ?\( ?\d|\bwaitfor delay [\'"]/', // 12.2026
+			'sql_query' => '/(?:extractvalue|updatexml) ?\([^,()]{0,40}, ?concat|(?:\band|\bor|\bif|=|<|>|,|\|\||\() ?\(++ ?select [^;]{1,300}?\bfrom[ (`][^;]{0,80}?(?:information_schema|_users\b|_usermeta\b|_options\b|select\b)/', // 12.2026
+			'sql_stacked' => '/^[^; ]{0,40} ?; ?(?:update [`\w.]{1,60} set |delete from |insert into |drop (?:table|database) |truncate (?:table )?[`\w]|alter table |create (?:table|user) )/', // 12.2026
+			'sql_true'  => '/^[^\s\'")]{0,40}[\'")]++ ?(?:or|and|\|\||&&) ?[\'"( ]*+([^\s\'"=<>()]{1,12})[\'" )]*+ ?(?:=|like|<=>) ?[\'"( ]*+\1(?![\w])/', // 12.2026
+			'shell'     => '/^[^\s;|&`$]{0,60}[\'") ]{0,3}(?:;|\|\|?|&&|`|\$\(|\n) ?(?:(?:wget|curl|fetch) [^;|]{0,80}?(?:https?|ftp):\/\/|(?:cat|ls|rm|nc|bash|sh|chmod|touch|ping|nslookup|uname|perl|python\d?|php) [-\/~.\d]|sleep \d{1,3} ?(?:$|[;|&`)#]))|^(?:[\w-]{1,60}(?:\.[\w-]{1,60}){1,6})? ?(?:;|\|\|?|&&?|`|\$\() ?(?:id|whoami|uname(?: -a)?) ?[`);|&#]*+$/', // 12.2026
+			'php_run'   => '/\b(?:eval|assert|system|exec|passthru|shell_exec|popen|proc_open|create_function|include|require)\s*+\(\s*+@?+(?:\$_(?:get|post|request|cookie|server)\b|(?:base64_decode|gzinflate|gzuncompress|str_rot13|hex2bin)\s*+\()/', // 12.2026
+			'php_call'  => '/^\s*+(?:\[php\]|<\?php\s|<\?=|\$\{)?\s*+@?+(?:phpinfo\s*+\(\s*+-?\d{0,3}\s*+\)|(?:system|exec|shell_exec|passthru|popen|eval|assert|file_put_contents)\s*+\(\s*+[^\s)][^()]{0,200}+(?:\([^()]{0,200}+\)[^()]{0,60}+){0,3}\))\s*+;?\s*+(?:\[\/php\]|\?>|\})?\s*+$/', // 12.2026
+			'script_run' => '/<[a-z][^<>]{0,400}?[\s\/"\'`]on[a-z]{3,22}\s*+=\s*+["\'`]?+[^<>]{0,80}?(?:alert|confirm|prompt|eval|fetch|import|atob|settimeout)\s*+[(`]|<[a-z][^<>]{0,400}?[\s\/"\'`]on[a-z]{3,22}\s*+=\s*+["\'`]?+[^<>]{0,80}?(?:document\.(?:cookie|write|location)|fromcharcode|xmlhttp)|<script\b[^>]{0,200}+>[^<]{0,2000}?(?:document\.cookie|\balert\s*+\(|\beval\s*+\(|\batob\s*+\(|fromcharcode|user-new\.php)|\b(?:href|src|action|formaction|data|background)\s*+=\s*+["\'`]?+\s*+(?:javascript|vbscript)\s*+:\s*+(?!void\b)[\w.\[]|^["\'\s>]{0,5}(?:javascript|vbscript):\s*+(?!void\b)[\w.\[]{1,40}+\s*+\(|\ssrcdoc\s*+=\s*+["\'`]?+\s*+<|^["\'`][\s;)+*,-]{0,6}(?:alert|confirm|prompt|eval)\s*+\(/', // 12.2026
+			'header'    => '/\bunion\b.{0,20}?\bselect\b.{0,80}?(?:,|\bfrom\b)|\b(?:sleep|benchmark|extractvalue|updatexml)\s*+\(\s*+\d|\binformation_schema\b|\(\s*+select(?:\s++\S{1,40}\s++from\b|\s*+\()|;\s*+(?:update\s++\w{1,60}\s++set|delete\s++from|insert\s++into|drop\s++table)\b|[\'")]\s*+(?:or|and)\s++[\'"]?+(\w{1,12})[\'"]?+\s*+=\s*+[\'"]?+\1\b|<\?(?:php|=)|\b(?:phpinfo|system|eval|assert|passthru|shell_exec)\s*+\(|\$[({]|(?:;|&&|\|)\s*+(?:(?:cat|wget|curl)\s++[-\/h]|whoami\b)|\|\s*+id\s*+$|<[a-z!\/][^>]{0,200}?(?:\bon[a-z]{3,20}\s*+=|javascript|srcdoc|&#)|(?:^|[\s\'"?=])-?(?:alert|confirm|prompt)\s*+\(|javascript:\s*+\w{1,30}[(.]/is', // 12.2026
+			'local_url' => '/^\s*+(?:https?|ftp):\/\/(?:[^\/@\s]{0,100}@)?((?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[(?:::1|0{0,4}(?::0{0,4}){6}:0{0,3}1|::ffff:[0-9a-f.:]{3,20})\])(?::\d{1,5})?)(?:[\/?#]|\s*+$)/i', // 12.2026
+			'path_name' => '/(?:^|\[)(?:_?abspath|wp_?(?:abs)?path|(?:absolute|root|script|include|doc(?:ument)?)_?(?:path|root|dir)|path_to_root|dompdf(?:_dir)?)\]?$/', // 12.2026
 			'markup'    => '/\.(?:svg|x?html?|xht)[\s.\x00]*+$/i', // 11.2026
 			'script'    => '/<script\b|javascript\s*+:|\son(?:load|error|click|begin|end|repeat|activate|toggle|mouse[a-z]{2,6}|focus[a-z]{0,3}|key[a-z]{2,5}|pointer[a-z]{2,6}|animation[a-z]{3,9})\s*+=/i', // 11.2026
 			'php'       => '/<\?(?:php|=\s*+[@(]*+(?:\$_|`\s*+[a-z$\/.]|(?:eval|assert|system|exec|passthru|shell_exec|popen|proc_open|include|require|base64_decode|file_put_contents|phpinfo)\b)|\s++[@(]*+(?:\$_(?:GET|POST|REQUEST|COOKIE|SERVER|FILES)|(?:eval|assert|system|exec|passthru|shell_exec|popen|proc_open|include(?:_once)?|require(?:_once)?|base64_decode|file_put_contents|phpinfo|echo|print|if|function)\s*+[(\$"\'`]))|__HALT_COMPILER\s*+\(/i', // 11.2026
@@ -411,7 +448,7 @@ class HMWP_Models_Firewall_Rules {
 				$value = (string) $value;
 
 				// A short value is only checked when the field name itself matters
-				if ( ( isset( $value[5] ) || preg_match( '/requests\[|capabilities|caps\b|user_level|users_can_register|default_role|author_|call_?back|func|\b(cb|fn)\b|opt(ion)?_?(name|key|id)/i', $name ) ) &&
+				if ( ( isset( $value[5] ) || strpbrk( $value, '|;&`$%' ) !== false || preg_match( '/requests\[|capabilities|caps\b|user_level|users_can_register|default_role|author_|call_?back|func|\b(cb|fn)\b|opt(ion)?_?(name|key|id)/i', $name ) ) &&
 				     ( $hit = $this->checkFieldGhost( $name, $value, $skip ) ) ) {
 					return $hit;
 				}
@@ -538,6 +575,22 @@ class HMWP_Models_Firewall_Rules {
 			}
 		}
 
+		// A folder setting that points to another site // 12.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_LFI'] ) && isset( $value[5] ) && preg_match( $this->getGhostRegex( 'path_name' ), $name ) && preg_match( '/^\s*+(?:(?:https?|ftps?|data|php|expect):)?\/\//i', rawurldecode( $value ) ) ) {
+			return array( 'code' => 'FW_GHOST_FIELD_LFI', 'area' => 'request', 'pattern' => 'remote folder' );
+		}
+
+		// An address inside the server, unless the site itself runs there // 12.2026
+		if ( ! isset( $skip['FW_GHOST_SSRF'] ) && strpos( $value, ':' ) !== false && ! preg_match( '/redirect|refer|return/', $name ) && preg_match( $this->getGhostRegex( 'local_url' ), rawurldecode( $value ), $local ) &&
+		     ( ! isset( $_SERVER['HTTP_HOST'] ) || preg_replace( '/:\d+$/', '', strtolower( $local[1] ) ) !== preg_replace( '/:\d+$/', '', strtolower( (string) $_SERVER['HTTP_HOST'] ) ) ) ) { //phpcs:ignore
+			return array( 'code' => 'FW_GHOST_SSRF', 'area' => 'request', 'pattern' => 'local address' );
+		}
+
+		$search = (bool) preg_match( '/(?:^|\[)(?:s|q|k|search|query|keywords?|term)\]?$/', $name );
+		if ( $hit = $this->checkCodeGhost( $value, $skip, $search ) ) {
+			return $hit;
+		}
+
 		// The value, as sent and URL-decoded once more
 		if ( isset( $value[5] ) ) {
 			if ( $hit = $this->checkValueGhost( $value, $skip ) ) {
@@ -550,7 +603,89 @@ class HMWP_Models_Firewall_Rules {
 			}
 
 			if ( strpos( $value, '%' ) !== false && ( $decoded = rawurldecode( $value ) ) !== $value ) {
-				return $this->checkValueGhost( $decoded, $skip );
+				$hit = $this->checkCodeGhost( $decoded, $skip, $search );
+
+				return $hit ? $hit : $this->checkValueGhost( $decoded, $skip );
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Is one of the form fields an attack, not a message that talks about one
+	 *
+	 * @param array $fields
+	 * @param int $depth
+	 *
+	 * @return bool
+	 */
+	public function isAttackText( $fields, $depth = 0 ) {
+		foreach ( (array) $fields as $value ) {
+			if ( is_array( $value ) ) {
+				if ( $depth < 50 && $this->isAttackText( $value, $depth + 1 ) ) {
+					return true;
+				}
+			} elseif ( is_scalar( $value ) ) {
+				$value = rawurldecode( (string) $value );
+				if ( $this->checkCodeGhost( $value, array() ) ) {
+					return true;
+				}
+				$value = stripslashes( $value );
+				// Two folders up, or a value that is only a path
+				if ( preg_match( '/(?:\.\.|%2e%2e)(?:\/|%2f)(?:\.\.|%2e%2e)(?:\/|%2f)|%2e%2e%2f|%252e|^\s*+\S{0,60}?\.\.\/\S*+\s*+$/i', $value ) ||
+				     $this->hasTraversalGhost( $value ) || $this->checkCodeGhost( $value, array() ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * SQL, commands, PHP and scripts sent as the value of a field or a cookie
+	 *
+	 * @param string $value
+	 * @param array $skip
+	 * @param bool $search A search box: function names are normal words there
+	 *
+	 * @return array|false
+	 */
+	protected function checkCodeGhost( $value, $skip, $search = false ) {
+
+		$value = strtolower( substr( $value, 0, 65536 ) );
+		// A tag written as \x3c or \u003c
+		if ( strpos( $value, '\\' ) !== false ) {
+			$value = (string) preg_replace( '/\\\\++(?:x|u00)3c/', '<', $value );
+		}
+
+		// SQL that reads, waits or writes. Words like select and union alone are never enough // 12.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_SQLI'] ) && preg_match( '/select|sleep|benchmark|extractvalue|updatexml|waitfor|update|delete|insert|drop|truncate|alter|create|\bor\b|\band\b|\|\||&&/', $value ) ) {
+			$sql = (string) preg_replace( array( '/\/\*!?\d*|\*\//', '/\s+/' ), ' ', $value );
+			foreach ( array( 'sql_union', 'sql_wait', 'sql_query', 'sql_stacked', 'sql_true' ) as $name ) {
+				if ( $this->matchGhost( $this->getGhostRegex( $name ), $sql ) ) {
+					return array( 'code' => 'FW_GHOST_FIELD_SQLI', 'area' => 'request', 'pattern' => $name );
+				}
+			}
+		}
+
+		// A server command behind a separator, and PHP that runs request data // 12.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_RCE'] ) ) {
+			foreach ( $search ? array( 'shell', 'php_run' ) : array( 'shell', 'php_run', 'php_call' ) as $name ) {
+				if ( $this->matchGhost( $this->getGhostRegex( $name ), $value ) ) {
+					return array( 'code' => 'FW_GHOST_FIELD_RCE', 'area' => 'request', 'pattern' => $name );
+				}
+			}
+		}
+
+		// Script that runs by itself. Plain HTML and links pass // 12.2026
+		if ( ! isset( $skip['FW_GHOST_FIELD_XSS'] ) && preg_match( '/<[a-z]|script|alert|confirm|prompt|eval/', $value ) ) {
+			if ( strpos( $value, '&' ) !== false ) {
+				$value = html_entity_decode( $value, ENT_QUOTES, 'UTF-8' );
+			}
+			if ( $this->matchGhost( $this->getGhostRegex( 'script_run' ), $value ) ) {
+				return array( 'code' => 'FW_GHOST_FIELD_XSS', 'area' => 'request', 'pattern' => 'script' );
 			}
 		}
 
@@ -1171,7 +1306,7 @@ class HMWP_Models_Firewall_Rules {
 			'FW_URI_COMMON_PAYLOAD' => '/(\(null\)|\{\$itemURL\}|cAsT\(0x|(?<!.)(?>.*?echo).*kae|etc\/passwd|eval\(|self\/environ|\+union\+all\+select)/i',
 			'FW_URI_JS_PROTOCOL'    => '/(\/)?j((\s)+)?a((\s)+)?v((\s)+)?a((\s)+)?s((\s)+)?c((\s)+)?r((\s)+)?i((\s)+)?p((\s)+)?t((\s)+)?(%3a|:)/i',
 			'FW_URI_SHELL_WORDS'    => '/(\/)(awstats|(c99|php|web)shell|document_root|error_log|listinfo|muieblack|remoteview|site((.){0,2})copier|sqlpatch|sux0r)/i',
-			'FW_URI_SHELL_FILES'    => '/(?<!.)(?>.*?(\/)((php|web)?shell|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\.|\()/i',
+			'FW_URI_SHELL_FILES'    => '/(?<!.)(?>.*?(\/)((php|web)?shell(?!\/([a-z0-9_-]+\/)*[a-z0-9_-]+(\.min)?\.(css|js)(\?|$))|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\.|\()/i',
 			'FW_URI_ADMIN_DIRS'     => '/(\/)(author-panel|(db|mysql)-?admin|filemanager|htdocs|httpdocs|https?|mailman|mailto|msoffice|_?php-my-admin(.*)|tmp|undefined|usage|var|vhosts|webmaster)(\/)/i',
 			'FW_URI_FUNC_CALLS'     => '/(?:(?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlps])(base64_(en|de)code|benchmark|child_terminate|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo|posix_(kill|mkfifo|setpgid|setsid|setuid)|proc_(close|get_status|nice|open|terminate)|(shell_)?exec|system)(?![a-z])(?=.))|(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlps])(base64_(en|de)code|benchmark|child_terminate|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo|posix_(kill|mkfifo|setpgid|setsid|setuid)|proc_(close|get_status|nice|open|terminate)|(shell_)?exec|system)(?!.)[^a-z])(?>.*?(\()).*(\))/i',
 			'FW_URI_SHELL_DBS'      => '/(\/)(^$|00.temp00|0day|3index|3xp|70bex?|admin_events|bkht|(php|web)?shell|c99|config(\.)?bak|curltest|db|dompdf|filenetworks|hmei7|index\.php\/index\.php\/index|jahat|kcrew|keywordspy|libsoft|marg|mobiquo|mysql|php-?info|racrew|sql|vuln|(web-?|wp-)?(conf\b|config(uration)?)|xertive)(\.php)/i',
@@ -1347,7 +1482,7 @@ class HMWP_Models_Firewall_Rules {
 			'FW_URI_PHPUNIT_REMOTE'   => '/(\/)(awstats|document_root|dologin\.action|error.log|extension\/ext|htaccess\.|lib\/php|listinfo|phpunit\/php|remoteview|server\/php|www\.root\.)/i',
 			'FW_URI_FUNC_CALLS_1'     => '/(?:(?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlp])(base64_(en|de)code|benchmark|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo)(?![a-z])(?=.))|(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlp])(base64_(en|de)code|benchmark|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo)(?!.)[^a-z])(?>.*?(\(|%28)).*(\)|%29)/i',
 			'FW_URI_FUNC_CALLS_2'     => '/(?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?:posix_(?:kill|mkfifo|setpgid|setsid|setuid)|(?:child|proc)_(?:close|get_status|nice|open|terminate)|(?:shell_)?exec|system)(?![a-z]))(?>.*?(?:\(|%28)).*(?:\)|%29)/i',
-			'FW_URI_SHELL_FILES'      => '/(?<!.)(?>.*?(\/)((c99|php|web)?shell|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\.|%2e|\(|%28)/i',
+			'FW_URI_SHELL_FILES'      => '/(?<!.)(?>.*?(\/)((c99|php|web)?shell(?!\/([a-z0-9_-]+\/)*[a-z0-9_-]+(\.min)?\.(css|js)(\?|$))|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\.|%2e|\(|%28)/i',
 			'FW_URI_WP_FAKE_FILES'    => '/(\/)((wp-)((201\d|202\d|[0-9]{2})|ad|admin(fx|rss|setup)|booking|confirm|crons|data|file|mail|one|plugins?|readindex|reset|setups?|story))(\.php)/i',
 
 			// The remaining huge filename-based patterns from your code (kept)

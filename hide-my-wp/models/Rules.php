@@ -326,6 +326,7 @@ class HMWP_Models_Rules {
 					$htaccess = preg_replace( "/$start_marker.*$end_marker/s", "", $htaccess );
 					$htaccess = preg_replace( "/\n+/", "\n", $htaccess );
 					$wp_filesystem->put_contents( $this->getConfFile(), $htaccess );
+					HMWP_Classes_ObjController::getClass( 'HMWP_Models_Ruleswatch' )->remember( $marker );
 
 					return true;
 				} catch ( Exception $e ) {
@@ -388,6 +389,7 @@ class HMWP_Models_Rules {
 
 				//Set the chmod back on file close
 				$this->closeConfigFile( $this->getConfFile() );
+				HMWP_Classes_ObjController::getClass( 'HMWP_Models_Ruleswatch' )->remember( $marker );
 
 				return true;
 			}
@@ -415,6 +417,10 @@ class HMWP_Models_Rules {
 
 			//Set the chmod back on file close
 			$this->closeConfigFile( $this->getConfFile() );
+
+			if ( $bytes ) {
+				HMWP_Classes_ObjController::getClass( 'HMWP_Models_Ruleswatch' )->remember( $marker );
+			}
 
 			return (bool) $bytes;
 		}
@@ -498,8 +504,9 @@ class HMWP_Models_Rules {
 			return is_string( $file ) && preg_match( '/^[A-Za-z0-9\-_.]+$/', $file );
 		} );
 		// Never hide wp-cron.php: Site Health's loopback test and HTTP system cron call it
+		// On Apache wp-login.php and index.php here also close the custom login and the site // 12.2026
 		$files = array_filter( $files, function ( $file ) {
-			return strtolower( $file ) !== 'wp-cron.php';
+			return ! in_array( strtolower( $file ), array( 'wp-cron.php', 'wp-login.php', 'index.php' ), true );
 		} );
 
 		// Drop every copy of the comments file: a saved list can hold it twice // 12.2026
@@ -1109,7 +1116,7 @@ class HMWP_Models_Rules {
 				$rules .= "RewriteCond %{REQUEST_URI} (\\(null\\)|\\{\\\$itemURL\\}|cAsT\\(0x|(?<!.)(?>.*?echo).*kae|etc/passwd|eval\\(|self/environ|\\+union\\+all\\+select) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)?j((\s)+)?a((\s)+)?v((\s)+)?a((\s)+)?s((\s)+)?c((\s)+)?r((\s)+)?i((\s)+)?p((\s)+)?t((\s)+)?(%3a|:) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(awstats|(c99|php|web)shell|document_root|error_log|listinfo|muieblack|remoteview|site((.){0,2})copier|sqlpatch|sux0r) [NC,OR]" . PHP_EOL;
-				$rules .= "RewriteCond %{REQUEST_URI} (?<!.)(?>.*?(/)((php|web)?shell|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\\.|\\() [NC,OR]" . PHP_EOL;
+				$rules .= "RewriteCond %{REQUEST_URI} (?<!.)(?>.*?(/)((php|web)?shell(?!/([a-z0-9_-]+/)*[a-z0-9_-]+(\\.min)?\\.(css|js)(\\?|\$))|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\\.|\\() [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(author-panel|bitrix|(db|mysql)-?admin|filemanager|htdocs|httpdocs|https?|mailman|mailto|msoffice|mysql|_?php-my-admin(.*)|tmp|undefined|vhosts|webmaster|www)(/) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (?:(?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlps])(base64_(en|de)code|benchmark|child_terminate|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo|posix_(kill|mkfifo|setpgid|setsid|setuid)|proc_(close|get_status|nice|open|terminate)|(shell_)?exec|system)(?![a-z])(?=.))|(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlps])(base64_(en|de)code|benchmark|child_terminate|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo|posix_(kill|mkfifo|setpgid|setsid|setuid)|proc_(close|get_status|nice|open|terminate)|(shell_)?exec|system)(?!.)[^a-z])(?>.*?(\\()).*(\\)) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(^$|00.temp00|0day|3index|3xp|70bex?|admin_events|bkht|(php|web)?shell|c99|config(\.)?bak|curltest|db|dompdf|filenetworks|hmei7|index\.php/index\.php/index|jahat|kcrew|keywordspy|libsoft|marg|mobiquo|mysql|php-?info|racrew|sql|vuln|(web-?|wp-)?(conf\b|config(uration)?)|xertive)(\.php) [NC,OR]" . PHP_EOL;
@@ -1229,7 +1236,7 @@ class HMWP_Models_Rules {
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(awstats|document_root|dologin\.action|error.log|extension/ext|htaccess\.|lib/php|listinfo|phpunit/php|remoteview|server/php|www\.root\.) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (?:(?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlp])(base64_(en|de)code|benchmark|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo)(?![a-z])(?=.))|(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?=[bcefhlp])(base64_(en|de)code|benchmark|curl_exec|e?chr|eval|function|fwrite|(f|p)open|html|leak|passthru|p?fsockopen|phpinfo)(?!.)[^a-z])(?>.*?(\\(|%28)).*(\\)|%29) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (?<!.)(?>.*?(?:(?<!.)|[^a-z]|%(?:25)?[0-9a-f]{2})(?:posix_(?:kill|mkfifo|setpgid|setsid|setuid)|(?:child|proc)_(?:close|get_status|nice|open|terminate)|(?:shell_)?exec|system)(?![a-z]))(?>.*?(?:\(|%28)).*(?:\)|%29) [NC,OR]" . PHP_EOL;
-				$rules .= "RewriteCond %{REQUEST_URI} (?<!.)(?>.*?(/)((c99|php|web)?shell|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\\.|%2e|\\(|%28) [NC,OR]" . PHP_EOL;
+				$rules .= "RewriteCond %{REQUEST_URI} (?<!.)(?>.*?(/)((c99|php|web)?shell(?!/([a-z0-9_-]+/)*[a-z0-9_-]+(\\.min)?\\.(css|js)(\\?|\$))|crossdomain|fileditor|locus7|nstview|php(get|remoteview|writer)|r57|remview|sshphp|storm7|webadmin)).*(\\.|%2e|\\(|%28) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} /((wp-)((201\d|202\d|[0-9]{2})|ad|admin(fx|rss|setup)|booking|confirm|crons|data|file|mail|one|plugins?|readindex|reset|setups?|story))(\.php) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(^$|-|\!|\w|\.(.*)|100|123|([^iI])?ndex|index\.php/index|3xp|777|7yn|90sec|99|active|aill|ajs\.delivery|al277|alexuse?|ali|allwrite)(\.php) [NC,OR]" . PHP_EOL;
 				$rules .= "RewriteCond %{REQUEST_URI} (/)(analyser|apache|apikey|apismtp|authenticat(e|ing)|autoload_classmap|backup(_index)?|bakup|bkht|black|bogel|bookmark|bypass|cachee?)(\.php) [NC,OR]" . PHP_EOL;
@@ -1293,6 +1300,8 @@ class HMWP_Models_Rules {
 			}
 			// A PHP file whose name starts with a dot is a hidden backdoor // 11.2026
 			$rules .= "RewriteRule ^(.*/)?\\.[^/]+\\.(php[0-9]*|phtml|pht|phar|phps)(/.*)?$ - [F,NC]" . PHP_EOL;
+			// Folders of developer tools and key files are never a page // 12.2026
+			$rules .= "RewriteRule ^(.*/)?(\\.(git|svn|hg|bzr|aws|ssh|docker|kube)(/.*)?|\\.env([._-][^/]*)?|composer\\.lock)$ - [F,NC]" . PHP_EOL;
 			$rules .= "</IfModule>" . PHP_EOL . PHP_EOL;
 		}
 

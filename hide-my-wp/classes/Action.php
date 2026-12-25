@@ -81,6 +81,8 @@ class HMWP_Classes_Action extends HMWP_Classes_FrontController {
 						"hmwp_ignore_errors",
 						"hmwp_restore_settings",
 						"hmwp_manualrewrite",
+						"hmwp_rules_restore",
+						"hmwp_rules_keep",
 						"hmwp_mappsettings",
 						"hmwp_firewall",
 						"hmwp_firewall_whitelist_path",
@@ -121,6 +123,14 @@ class HMWP_Classes_Action extends HMWP_Classes_FrontController {
 						"hmwp_ghostdoctor_keep",
 						"hmwp_ghostdoctor_undo",
 						"hmwp_ai_explain"
+					)
+				),
+			),
+			array(
+				"name"    => "HMWP_Controllers_Malwarescan",
+				"actions" => array(
+					"action" => array(
+						"hmwp_malwarescan_install"
 					)
 				),
 			),
@@ -188,6 +198,7 @@ class HMWP_Classes_Action extends HMWP_Classes_FrontController {
 				"actions" => array(
 					"action" => array(
 						"hmwp_2fasettings",
+						"hmwp_2fa_testmail",
 						"hmwp_2fa_method",
 						"hmwp_totp_submit",
 						"hmwp_totp_reset",
